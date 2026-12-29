@@ -2,7 +2,7 @@ package com.z22zzw.dailycheckin.ui.ai
 
 class AiOnboardingManager {
     private val questions = listOf(
-        "嗨！让我们快速设置一下。你现在最重要的目标是什么？",
+        "你现在最重要的目标是什么？",
         "你一般在哪些时间段精力最好？",
         "你觉得自己最容易在什么事情上拖延？",
         "有没有什么习惯你一直想养成但没坚持下来？",
@@ -11,6 +11,9 @@ class AiOnboardingManager {
 
     private var currentQuestionIndex = 0
     private val answers = mutableListOf<String>()
+
+    val step: Int get() = currentQuestionIndex + 1
+    val size: Int get() = questions.size
 
     fun isComplete(): Boolean = currentQuestionIndex >= questions.size
 

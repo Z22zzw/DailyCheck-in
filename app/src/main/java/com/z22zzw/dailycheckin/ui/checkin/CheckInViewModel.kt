@@ -2,25 +2,26 @@ package com.z22zzw.dailycheckin.ui.checkin
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.z22zzw.dailycheckin.data.db.entity.HabitEntity
+import com.z22zzw.dailycheckin.data.db.dao.HabitProgress
 import com.z22zzw.dailycheckin.data.repository.CheckInRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.time.LocalDate
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class HabitItem(
-    val habit: HabitEntity,
-    val totalCount: Int,
-    val checkedInToday: Boolean
-)
-
 data class CheckInUiState(
-    val habits: List<HabitItem> = emptyList(),
+    val day: LocalDate = LocalDate.now(),
+    val habits: List<HabitProgress> = emptyList(),
     val isLoading: Boolean = true,
     val showAddDialog: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CheckInViewModel(
     private val repository: CheckInRepository
 ) : ViewModel() {
@@ -28,28 +29,33 @@ class CheckInViewModel(
     private val _uiState = MutableStateFlow(CheckInUiState())
     val uiState: StateFlow<CheckInUiState> = _uiState.asStateFlow()
 
+    private val today = MutableStateFlow(LocalDate.now())
+
     init {
         viewModelScope.launch {
-            repository.getActiveHabits().collect { habits ->
-                val items = habits.map { habit ->
-                    HabitItem(
-                        habit = habit,
-                        totalCount = repository.getCheckInCount(habit.id),
-                        checkedInToday = repository.isCheckedInToday(habit.id)
-                    )
-                }
-                _uiState.value = CheckInUiState(habits = items, isLoading = false)
+            today.flatMapLatest { day ->
+                repository.observeProgress(day).map { day to it }
+            }.collect { (day, habits) ->
+                _uiState.update { it.copy(day = day, habits = habits, isLoading = false) }
             }
         }
     }
 
+    fun refreshDate() {
+        today.value = LocalDate.now()
+    }
+
     fun checkIn(habitId: Long) {
-        viewModelScope.launch { repository.checkIn(habitId) }
+        viewModelScope.launch {
+            refreshDate()
+            repository.checkIn(habitId)
+        }
     }
 
     fun addHabit(name: String) {
+        if (name.isBlank()) return
         viewModelScope.launch {
-            repository.createHabit(name)
+            repository.createHabit(name.trim())
             _uiState.value = _uiState.value.copy(showAddDialog = false)
         }
     }

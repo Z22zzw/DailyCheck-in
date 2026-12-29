@@ -1,5 +1,6 @@
 package com.z22zzw.dailycheckin.ui.ai
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.z22zzw.dailycheckin.data.db.entity.AiMessageEntity
@@ -15,16 +16,25 @@ data class AiChatUiState(
     val messages: List<AiMessageEntity> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
-    val onboardingQuestion: String? = null
+    val onboardingQuestion: String? = null,
+    val onboardingProgress: String = "",
+    val canSkipAnswer: Boolean = false,
+    val feedback: String? = null
 )
 
 class AiChatViewModel(
     private val aiRepository: AiRepository,
-    private val noteRepository: NoteRepository
+    private val noteRepository: NoteRepository,
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AiChatUiState())
     val uiState: StateFlow<AiChatUiState> = _uiState.asStateFlow()
+    val draft = savedState.getStateFlow("draft", "")
+
+    fun updateDraft(value: String) {
+        savedState["draft"] = value
+    }
 
     private var onboardingManager: AiOnboardingManager? = null
 
@@ -47,26 +57,49 @@ class AiChatViewModel(
             if (profileNotes.isEmpty()) {
                 onboardingManager = AiOnboardingManager()
                 _uiState.value = _uiState.value.copy(
-                    onboardingQuestion = onboardingManager?.getCurrentQuestion()
+                    onboardingQuestion = onboardingManager?.getCurrentQuestion(),
+                    onboardingProgress = progressLabel()
                 )
             }
         }
     }
 
-    fun sendMessage(content: String) {
+    private fun progressLabel(): String = onboardingManager?.let { "${it.step} / ${it.size}" } ?: ""
+
+    fun postponeOnboarding() {
+        onboardingManager = null
+        updateDraft("")
+        _uiState.value = _uiState.value.copy(onboardingQuestion = null, onboardingProgress = "", canSkipAnswer = false)
+    }
+
+    fun sendMessage(skipAnswer: Boolean = false) {
+        val state = _uiState.value
+        val submitted = draft.value
+        val content = if (skipAnswer) "" else submitted.trim()
+        if (state.isLoading || (content.isBlank() && !state.canSkipAnswer)) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
 
-            if (onboardingManager != null && !onboardingManager!!.isComplete()) {
-                val profileContent = onboardingManager!!.recordAnswer(content)
+            val onboarding = onboardingManager
+            if (onboarding != null && !onboarding.isComplete()) {
+                val profileContent = onboarding.recordAnswer(content)
+                updateDraft("")
                 if (profileContent != null) {
                     noteRepository.createNote("我的个人画像", profileContent, "profile")
                     onboardingManager = null
-                    _uiState.value = _uiState.value.copy(onboardingQuestion = null, isLoading = false)
+                    _uiState.value = _uiState.value.copy(
+                        onboardingQuestion = null,
+                        onboardingProgress = "",
+                        canSkipAnswer = false,
+                        isLoading = false,
+                        feedback = "个人画像已保存到随笔"
+                    )
                     return@launch
                 }
                 _uiState.value = _uiState.value.copy(
-                    onboardingQuestion = onboardingManager?.getCurrentQuestion(),
+                    onboardingQuestion = onboarding.getCurrentQuestion(),
+                    onboardingProgress = progressLabel(),
+                    canSkipAnswer = onboarding.step == onboarding.size,
                     isLoading = false
                 )
                 return@launch
@@ -74,20 +107,24 @@ class AiChatViewModel(
 
             val result = aiRepository.sendMessage(content)
             result.fold(
-                onSuccess = { _uiState.value = _uiState.value.copy(isLoading = false) },
+                onSuccess = {
+                    if (draft.value == submitted) updateDraft("")
+                    _uiState.value = _uiState.value.copy(isLoading = false)
+                },
                 onFailure = { e -> _uiState.value = _uiState.value.copy(isLoading = false, error = e.message ?: "请求失败") }
             )
         }
     }
 
     fun generateReport(type: String = "本周") {
+        if (_uiState.value.isLoading) return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true)
+            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             val result = aiRepository.generateReport(type)
             result.fold(
                 onSuccess = { report ->
                     noteRepository.createNote("${type}AI 分析报告", report, "ai_report")
-                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    _uiState.value = _uiState.value.copy(isLoading = false, feedback = "已保存到随笔的 AI 报告中")
                 },
                 onFailure = { e -> _uiState.value = _uiState.value.copy(isLoading = false, error = e.message ?: "生成报告失败") }
             )
@@ -96,9 +133,12 @@ class AiChatViewModel(
 
     fun saveMessageToNote(messageContent: String) {
         viewModelScope.launch {
-            noteRepository.createNote("AI 回复 · ${System.currentTimeMillis()}", messageContent, "manual")
+            noteRepository.createNote("AI 回复 · " + java.time.LocalDate.now(), messageContent, "manual")
+            _uiState.value = _uiState.value.copy(feedback = "回复已存入随笔")
         }
     }
+
+    fun clearFeedback() { _uiState.value = _uiState.value.copy(feedback = null) }
 
     fun clearError() { _uiState.value = _uiState.value.copy(error = null) }
 }
