@@ -29,6 +29,12 @@ class AiReportWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // A key entered in chat is session-only. Never upload a report without
+        // a separately configured background credential.
+        val prefs = applicationContext.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val apiKey = prefs.getString("deepseek_api_key", null)
+        if (apiKey.isNullOrBlank()) return Result.success()
+
         val reportType = inputData.getString("report_type") ?: "每日"
         val db = androidx.room.Room.databaseBuilder(
             applicationContext, AppDatabase::class.java, "daily_checkin.db"
@@ -39,7 +45,7 @@ class AiReportWorker(
                 db.checkInRecordDao(), db.projectDao(), db.taskDao(),
                 db.noteDao(), db.aiMessageDao()
             )
-            val api = buildApi()
+            val api = buildApi(apiKey)
 
             val reportContext = contextBuilder.buildReportContext()
             val request = DeepSeekRequest(
@@ -68,9 +74,7 @@ class AiReportWorker(
         }
     }
 
-    private fun buildApi(): DeepSeekApi {
-        val prefs = applicationContext.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-        val apiKey = prefs.getString("deepseek_api_key", "") ?: ""
+    private fun buildApi(apiKey: String): DeepSeekApi {
         return Retrofit.Builder()
             .baseUrl("https://api.deepseek.com/")
             .client(OkHttpClient.Builder().addInterceptor { chain ->
@@ -82,10 +86,9 @@ class AiReportWorker(
 
     private fun showNotification(title: String, content: String) {
         val channelId = "ai_reports"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "AI 报告", NotificationManager.IMPORTANCE_DEFAULT)
-            (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(channelId, "AI 报告", NotificationManager.IMPORTANCE_DEFAULT)
+        (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .createNotificationChannel(channel)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         }
