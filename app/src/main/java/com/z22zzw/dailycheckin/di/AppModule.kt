@@ -16,7 +16,7 @@ import com.z22zzw.dailycheckin.ui.project.ProjectViewModel
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.android.ext.koin.androidContext
-import org.koin.androidx.viewmodel.dsl.viewModel
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -42,7 +42,7 @@ val databaseModule = module {
 val networkModule = module {
     single {
         val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            level = HttpLoggingInterceptor.Level.BASIC
         }
         OkHttpClient.Builder()
             .addInterceptor { chain ->
@@ -82,11 +82,13 @@ val viewModelModule = module {
     viewModel { AiChatViewModel(get(), get()) }
 }
 
-private var _apiKey: String? = null
+@Volatile private var _apiKey: String? = null
 
 private fun getApiKey(): String = _apiKey ?: ""
 
-fun setApiKey(key: String) { _apiKey = key }
+fun hasSessionKey(): Boolean = !_apiKey.isNullOrBlank()
+
+fun setApiKey(key: String?) { _apiKey = key?.trim()?.takeIf { it.isNotEmpty() } }
 
 fun persistApiKey(context: Context, key: String) {
     _apiKey = key

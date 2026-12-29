@@ -1,6 +1,10 @@
 package com.z22zzw.dailycheckin.ui.navigation
 
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -20,6 +24,7 @@ import com.z22zzw.dailycheckin.ui.checkin.CheckInScreen
 import com.z22zzw.dailycheckin.ui.note.NoteScreen
 import com.z22zzw.dailycheckin.ui.project.ProjectScreen
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNavigation() {
     val navController = rememberNavController()
@@ -27,11 +32,20 @@ fun AppNavigation() {
     val currentDestination = navBackStackEntry?.destination
 
     Scaffold(
+        modifier = Modifier.imePadding(),
         bottomBar = {
-            NavigationBar {
+            if (!WindowInsets.isImeVisible) NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp
+            ) {
                 bottomNavItems.forEach { screen ->
                     NavigationBarItem(
-                        icon = { Icon(screen.icon, contentDescription = screen.label) },
+                        icon = { Icon(screen.icon, contentDescription = null) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                        ),
                         label = { Text(screen.label) },
                         selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true,
                         onClick = {
@@ -48,15 +62,20 @@ fun AppNavigation() {
             }
         }
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = Screen.CheckIn.route,
-            modifier = Modifier.padding(innerPadding)
+        Box(
+            modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
+            contentAlignment = Alignment.TopCenter
         ) {
-            composable(Screen.CheckIn.route) { CheckInScreen() }
-            composable(Screen.Project.route) { ProjectScreen() }
-            composable(Screen.Note.route) { NoteScreen() }
-            composable(Screen.Ai.route) { AiChatScreen() }
+            NavHost(
+                navController = navController,
+                startDestination = Screen.CheckIn.route,
+                modifier = Modifier.widthIn(max = 720.dp).fillMaxSize()
+            ) {
+                composable(Screen.CheckIn.route) { CheckInScreen() }
+                composable(Screen.Project.route) { ProjectScreen() }
+                composable(Screen.Note.route) { NoteScreen() }
+                composable(Screen.Ai.route) { AiChatScreen() }
+            }
         }
     }
 }
