@@ -12,6 +12,8 @@ class CheckInRepository(
     private val habitDao: HabitDao,
     private val checkInRecordDao: CheckInRecordDao
 ) {
+    fun observeProgress(day: LocalDate) = habitDao.observeProgress(day.toString())
+
     fun getActiveHabits(): Flow<List<HabitEntity>> = habitDao.getActiveHabits()
 
     fun getArchivedHabits(): Flow<List<HabitEntity>> = habitDao.getArchivedHabits()
@@ -31,9 +33,7 @@ class CheckInRepository(
 
     suspend fun checkIn(habitId: Long) {
         val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
-        if (checkInRecordDao.getByHabitAndDate(habitId, today) == null) {
-            checkInRecordDao.insert(CheckInRecordEntity(habitId = habitId, date = today))
-        }
+        checkInRecordDao.checkInOnce(habitId, today)
     }
 
     suspend fun getRecentCheckInDates(habitId: Long, limit: Int = 30): List<String> {
