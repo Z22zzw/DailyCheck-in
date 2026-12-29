@@ -1,5 +1,6 @@
 package com.z22zzw.dailycheckin.di
 
+import android.content.Context
 import androidx.room.Room
 import com.z22zzw.dailycheckin.data.api.DeepSeekApi
 import com.z22zzw.dailycheckin.data.db.AppDatabase
@@ -80,8 +81,6 @@ val viewModelModule = module {
     viewModel { NoteViewModel(get()) }
     viewModel { AiChatViewModel(get(), get()) }
 }
-
-import android.content.Context
 
 private var _apiKey: String? = null
 
