@@ -79,7 +79,7 @@ val viewModelModule = module {
     viewModel { CheckInViewModel(get()) }
     viewModel { ProjectViewModel(get()) }
     viewModel { NoteViewModel(get()) }
-    viewModel { AiChatViewModel(get(), get()) }
+    viewModel { AiChatViewModel(get(), get(), get()) }
 }
 
 @Volatile private var _apiKey: String? = null

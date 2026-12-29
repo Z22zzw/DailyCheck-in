@@ -1,5 +1,6 @@
 package com.z22zzw.dailycheckin.ui.ai
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.z22zzw.dailycheckin.data.db.entity.AiMessageEntity
@@ -23,11 +24,17 @@ data class AiChatUiState(
 
 class AiChatViewModel(
     private val aiRepository: AiRepository,
-    private val noteRepository: NoteRepository
+    private val noteRepository: NoteRepository,
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AiChatUiState())
     val uiState: StateFlow<AiChatUiState> = _uiState.asStateFlow()
+    val draft = savedState.getStateFlow("draft", "")
+
+    fun updateDraft(value: String) {
+        savedState["draft"] = value
+    }
 
     private var onboardingManager: AiOnboardingManager? = null
 
@@ -61,11 +68,14 @@ class AiChatViewModel(
 
     fun postponeOnboarding() {
         onboardingManager = null
+        updateDraft("")
         _uiState.value = _uiState.value.copy(onboardingQuestion = null, onboardingProgress = "", canSkipAnswer = false)
     }
 
-    fun sendMessage(content: String, onSent: () -> Unit = {}) {
+    fun sendMessage(skipAnswer: Boolean = false) {
         val state = _uiState.value
+        val submitted = draft.value
+        val content = if (skipAnswer) "" else submitted.trim()
         if (state.isLoading || (content.isBlank() && !state.canSkipAnswer)) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
@@ -73,7 +83,7 @@ class AiChatViewModel(
             val onboarding = onboardingManager
             if (onboarding != null && !onboarding.isComplete()) {
                 val profileContent = onboarding.recordAnswer(content)
-                onSent()
+                updateDraft("")
                 if (profileContent != null) {
                     noteRepository.createNote("我的个人画像", profileContent, "profile")
                     onboardingManager = null
@@ -98,7 +108,7 @@ class AiChatViewModel(
             val result = aiRepository.sendMessage(content)
             result.fold(
                 onSuccess = {
-                    onSent()
+                    if (draft.value == submitted) updateDraft("")
                     _uiState.value = _uiState.value.copy(isLoading = false)
                 },
                 onFailure = { e -> _uiState.value = _uiState.value.copy(isLoading = false, error = e.message ?: "请求失败") }

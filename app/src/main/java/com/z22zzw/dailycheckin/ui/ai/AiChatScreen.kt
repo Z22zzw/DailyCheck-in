@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,7 +30,7 @@ import org.koin.androidx.compose.koinViewModel
 fun AiChatScreen(viewModel: AiChatViewModel = koinViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
-    var input by rememberSaveable { mutableStateOf("") }
+    val input by viewModel.draft.collectAsStateWithLifecycle()
     var configuring by remember { mutableStateOf(false) }
     var connected by remember { mutableStateOf(hasSessionKey()) }
     val snackbar = remember { SnackbarHostState() }
@@ -103,14 +102,13 @@ fun AiChatScreen(viewModel: AiChatViewModel = koinViewModel()) {
                             Text("回答完成后会保存到本机随笔。填写时无需密钥。", style = MaterialTheme.typography.bodyMedium)
                             if (state.canSkipAnswer) {
                                 TextButton(
-                                    onClick = { viewModel.sendMessage("") { input = "" } },
+                                    onClick = { viewModel.sendMessage(skipAnswer = true) },
                                     enabled = !state.isLoading
                                 ) { Text("跳过此题并保存") }
                             } else {
-                                TextButton(onClick = {
-                                    input = ""
-                                    viewModel.postponeOnboarding()
-                                }, enabled = !state.isLoading) { Text("稍后再填") }
+                                TextButton(onClick = viewModel::postponeOnboarding, enabled = !state.isLoading) {
+                                    Text("稍后再填")
+                                }
                             }
                         }
                     }
@@ -135,7 +133,7 @@ fun AiChatScreen(viewModel: AiChatViewModel = koinViewModel()) {
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+                        value = input, onValueChange = viewModel::updateDraft, modifier = Modifier.weight(1f),
                         placeholder = { Text(if (onboarding) "输入你的回答" else "输入问题") },
                         shape = MaterialTheme.shapes.medium, maxLines = 3,
                         readOnly = state.isLoading
@@ -144,7 +142,7 @@ fun AiChatScreen(viewModel: AiChatViewModel = koinViewModel()) {
                     FilledIconButton(
                         onClick = {
                             if (!onboarding && !connected) configuring = true
-                            else viewModel.sendMessage(input.trim()) { input = "" }
+                            else viewModel.sendMessage()
                         },
                         modifier = Modifier.size(48.dp),
                         enabled = !state.isLoading && input.isNotBlank()
